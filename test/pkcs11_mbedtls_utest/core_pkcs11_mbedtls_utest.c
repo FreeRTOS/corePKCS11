@@ -684,7 +684,10 @@ void test_pkcs11_C_Initialize( void )
     CK_RV xResult = CKR_OK;
 
     PKCS11_PAL_Initialize_IgnoreAndReturn( CKR_OK );
-    mock_osal_mutex_init_CMockIgnore();
+    /* Expect only the two PKCS #11 context mutexes (xObjectList.xMutex and xSessionMutex),
+     * not Mbed TLS's global PSA mutexes. */
+    mock_osal_mutex_init_ExpectAnyArgs();
+    mock_osal_mutex_init_ExpectAnyArgs();
     mbedtls_entropy_init_Ignore();
     mbedtls_ctr_drbg_init_Ignore();
     mbedtls_ctr_drbg_seed_IgnoreAndReturn( 0 );
