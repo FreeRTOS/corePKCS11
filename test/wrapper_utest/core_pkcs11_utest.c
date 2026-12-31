@@ -294,6 +294,22 @@ static CK_RV xGet1Item( CK_BBOOL arg1,
 }
 
 /*!
+ * @brief Sets third pointer arg to 0.
+ *
+ * Specifically to test zero-slot handling.
+ */
+static CK_RV xGet0Items( CK_BBOOL arg1,
+                         CK_SLOT_ID_PTR arg2,
+                         CK_ULONG_PTR arg3 )
+{
+    ( void ) arg1;
+    ( void ) arg2;
+
+    *arg3 = 0;
+    return CKR_OK;
+}
+
+/*!
  * @brief Sets fourth pointer arg to 1.
  *
  * Specifically to set the object count to be more than 0.
@@ -950,14 +966,49 @@ void test_IotPkcs11_xInitializePkcs11SessionAlreadyInitialized( void )
     C_GetFunctionList_IgnoreAndReturn( CKR_OK );
     C_GetFunctionList_Stub( ( void * ) &prvSetFunctionList );
     C_Initialize_IgnoreAndReturn( CKR_CRYPTOKI_ALREADY_INITIALIZED );
-    C_GetSlotList_IgnoreAndReturn( CKR_OK );
-    pvPkcs11Malloc_IgnoreAndReturn( &xResult );
-    vPkcs11Free_CMockIgnore();
+    C_GetSlotList_Stub( ( void * ) xGet1Item );
+    pvPkcs11Malloc_Stub( pvPkcs11MallocCb );
+    vPkcs11Free_Stub( vPkcs11FreeCb );
     C_OpenSession_IgnoreAndReturn( CKR_OK );
     C_Login_IgnoreAndReturn( CKR_OK );
     xResult = xInitializePkcs11Session( &xHandle );
 
     TEST_ASSERT_EQUAL( CKR_OK, xResult );
+}
+
+/*!
+ * @brief xInitializePkcs11Token returns CKR_SLOT_ID_INVALID when no slots exist.
+ *
+ */
+void test_IotPkcs11_xInitializePkcs11TokenNoSlots( void )
+{
+    CK_RV xResult = CKR_OK;
+
+    vCommonStubs();
+    pvPkcs11Malloc_Stub( pvPkcs11MallocCb );
+    vPkcs11Free_Stub( vPkcs11FreeCb );
+    C_GetSlotList_Stub( ( void * ) xGet0Items );
+    xResult = xInitializePkcs11Token();
+
+    TEST_ASSERT_EQUAL( CKR_SLOT_ID_INVALID, xResult );
+}
+
+/*!
+ * @brief xInitializePkcs11Session returns CKR_SLOT_ID_INVALID and frees slot list when no slots exist.
+ *
+ */
+void test_IotPkcs11_xInitializePkcs11SessionNoSlots( void )
+{
+    CK_RV xResult = CKR_OK;
+    CK_SESSION_HANDLE xHandle = { 0 };
+
+    vCommonStubs();
+    pvPkcs11Malloc_Stub( pvPkcs11MallocCb );
+    vPkcs11Free_Stub( vPkcs11FreeCb );
+    C_GetSlotList_Stub( ( void * ) xGet0Items );
+    xResult = xInitializePkcs11Session( &xHandle );
+
+    TEST_ASSERT_EQUAL( CKR_SLOT_ID_INVALID, xResult );
 }
 
 /*!
@@ -1101,4 +1152,50 @@ void test_IotPkcs11_xFindObjectWithLabelAndClassNoC_FindObjectsFinal( void )
                                             CKO_PRIVATE_KEY, &xPrivateKeyHandle );
     prvP11FunctionList.C_FindObjectsFinal = C_FindObjectsFinal;
     TEST_ASSERT_EQUAL( CKR_FUNCTION_FAILED, xResult );
+}
+
+/*!
+ * @brief xFindObjectWithLabelAndClass returns error when C_FindObjectsInit fails.
+ *
+ */
+void test_IotPkcs11_xFindObjectWithLabelAndClassInitFailed( void )
+{
+    CK_RV xResult = CKR_OK;
+    CK_SESSION_HANDLE xHandle = { 0 };
+    CK_OBJECT_HANDLE xPrivateKeyHandle = 1;
+
+    vCommonStubs();
+    C_FindObjectsInit_IgnoreAndReturn( CKR_FUNCTION_FAILED );
+    xResult = xFindObjectWithLabelAndClass( xHandle,
+                                            pkcs11configLABEL_DEVICE_CERTIFICATE_FOR_TLS,
+                                            strlen( pkcs11configLABEL_DEVICE_CERTIFICATE_FOR_TLS ),
+                                            CKO_PRIVATE_KEY,
+                                            &xPrivateKeyHandle );
+
+    TEST_ASSERT_EQUAL( CKR_FUNCTION_FAILED, xResult );
+    TEST_ASSERT_EQUAL( CK_INVALID_HANDLE, xPrivateKeyHandle );
+}
+
+/*!
+ * @brief xFindObjectWithLabelAndClass calls C_FindObjectsFinal even when C_FindObjects fails.
+ *
+ */
+void test_IotPkcs11_xFindObjectWithLabelAndClassFindFailed( void )
+{
+    CK_RV xResult = CKR_OK;
+    CK_SESSION_HANDLE xHandle = { 0 };
+    CK_OBJECT_HANDLE xPrivateKeyHandle = 1;
+
+    vCommonStubs();
+    C_FindObjectsInit_IgnoreAndReturn( CKR_OK );
+    C_FindObjects_IgnoreAndReturn( CKR_FUNCTION_FAILED );
+    C_FindObjectsFinal_ExpectAndReturn( xHandle, CKR_OK );
+    xResult = xFindObjectWithLabelAndClass( xHandle,
+                                            pkcs11configLABEL_DEVICE_CERTIFICATE_FOR_TLS,
+                                            strlen( pkcs11configLABEL_DEVICE_CERTIFICATE_FOR_TLS ),
+                                            CKO_PRIVATE_KEY,
+                                            &xPrivateKeyHandle );
+
+    TEST_ASSERT_EQUAL( CKR_FUNCTION_FAILED, xResult );
+    TEST_ASSERT_EQUAL( CK_INVALID_HANDLE, xPrivateKeyHandle );
 }

@@ -164,7 +164,7 @@ CK_RV xInitializePkcs11Token( void )
 
     CK_FUNCTION_LIST_PTR pxFunctionList = NULL;
     CK_SLOT_ID * pxSlotId = NULL;
-    CK_ULONG xSlotCount;
+    CK_ULONG xSlotCount = 0;
     CK_FLAGS xTokenFlags = 0;
     CK_TOKEN_INFO_PTR pxTokenInfo = NULL;
 
@@ -173,6 +173,11 @@ CK_RV xInitializePkcs11Token( void )
     if( ( xResult == CKR_OK ) || ( xResult == CKR_CRYPTOKI_ALREADY_INITIALIZED ) )
     {
         xResult = xGetSlotList( &pxSlotId, &xSlotCount );
+
+        if( ( xResult == CKR_OK ) && ( xSlotCount < 1UL ) )
+        {
+            xResult = CKR_SLOT_ID_INVALID;
+        }
     }
 
     if( xResult == CKR_OK )
@@ -285,23 +290,30 @@ CK_RV xInitializePkcs11Session( CK_SESSION_HANDLE * pxSession )
     }
 
     /* Open a PKCS #11 session. */
-    if( ( xResult == CKR_OK ) && ( xSlotCount >= 1UL ) )
+    if( xResult == CKR_OK )
     {
-        /* We will take the first slot available.
-         * If your application has multiple slots, insert logic
-         * for selecting an appropriate slot here.
-         */
-        if( pxFunctionList->C_OpenSession != NULL )
+        if( xSlotCount >= 1UL )
         {
-            xResult = pxFunctionList->C_OpenSession( pxSlotId[ 0 ],
-                                                     CKF_SERIAL_SESSION | CKF_RW_SESSION,
-                                                     NULL, /* Application defined pointer. */
-                                                     NULL, /* Callback function. */
-                                                     pxSession );
+            /* We will take the first slot available.
+             * If your application has multiple slots, insert logic
+             * for selecting an appropriate slot here.
+             */
+            if( pxFunctionList->C_OpenSession != NULL )
+            {
+                xResult = pxFunctionList->C_OpenSession( pxSlotId[ 0 ],
+                                                         CKF_SERIAL_SESSION | CKF_RW_SESSION,
+                                                         NULL, /* Application defined pointer. */
+                                                         NULL, /* Callback function. */
+                                                         pxSession );
+            }
+            else
+            {
+                xResult = CKR_FUNCTION_FAILED;
+            }
         }
         else
         {
-            xResult = CKR_FUNCTION_FAILED;
+            xResult = CKR_SLOT_ID_INVALID;
         }
 
         /* Free the memory allocated by xGetSlotList. */
@@ -361,20 +373,24 @@ CK_RV xFindObjectWithLabelAndClass( CK_SESSION_HANDLE xSession,
     if( CKR_OK == xResult )
     {
         xResult = pxFunctionList->C_FindObjectsInit( xSession, xTemplate, sizeof( xTemplate ) / sizeof( CK_ATTRIBUTE ) );
-    }
 
-    if( CKR_OK == xResult )
-    {
-        /* Find the first matching object, if any. */
-        xResult = pxFunctionList->C_FindObjects( xSession,
-                                                 pxHandle,
-                                                 1UL,
-                                                 &ulCount );
-    }
+        if( CKR_OK == xResult )
+        {
+            CK_RV xFinalResult;
 
-    if( CKR_OK == xResult )
-    {
-        xResult = pxFunctionList->C_FindObjectsFinal( xSession );
+            /* Find the first matching object, if any. */
+            xResult = pxFunctionList->C_FindObjects( xSession,
+                                                     pxHandle,
+                                                     1UL,
+                                                     &ulCount );
+
+            xFinalResult = pxFunctionList->C_FindObjectsFinal( xSession );
+
+            if( CKR_OK == xResult )
+            {
+                xResult = xFinalResult;
+            }
+        }
     }
 
     if( ( NULL != pxHandle ) && ( ulCount == 0UL ) )
