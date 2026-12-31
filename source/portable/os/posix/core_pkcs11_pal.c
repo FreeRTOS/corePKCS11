@@ -87,6 +87,7 @@ static CK_RV prvReadData( const char * pcFileName,
 {
     CK_RV xReturn = CKR_OK;
     FILE * pxFile = NULL;
+    long lFileSize = 0L;
     size_t lSize = 0;
 
     pxFile = fopen( pcFileName, "r" );
@@ -100,17 +101,19 @@ static CK_RV prvReadData( const char * pcFileName,
     else
     {
         ( void ) fseek( pxFile, 0, SEEK_END );
-        lSize = ftell( pxFile );
+        lFileSize = ftell( pxFile );
         ( void ) fseek( pxFile, 0, SEEK_SET );
 
-        if( lSize > 0UL )
+        if( lFileSize > 0L )
         {
+            lSize = ( size_t ) lFileSize;
             *pulDataSize = lSize;
             *ppucData = malloc( *pulDataSize );
 
             if( NULL == *ppucData )
             {
                 LogError( ( "Could not get object value. Malloc failed to allocate memory." ) );
+                *pulDataSize = 0;
                 xReturn = CKR_HOST_MEMORY;
             }
         }
@@ -130,6 +133,9 @@ static CK_RV prvReadData( const char * pcFileName,
         {
             LogError( ( "PKCS #11 PAL Failed to get object value. Expected to read %ld "
                         "from %s but received %ld", *pulDataSize, pcFileName, lSize ) );
+            free( *ppucData );
+            *ppucData = NULL;
+            *pulDataSize = 0;
             xReturn = CKR_FUNCTION_FAILED;
         }
     }
@@ -227,7 +233,7 @@ CK_OBJECT_HANDLE PKCS11_PAL_FindObject( CK_BYTE_PTR pxLabel,
                                          &pcFileName,
                                          &xHandle );
 
-        if( CKR_OK != prvFileExists( pcFileName ) )
+        if( ( pcFileName == NULL ) || ( CKR_OK != prvFileExists( pcFileName ) ) )
         {
             xHandle = ( CK_OBJECT_HANDLE ) eInvalidHandle;
         }
